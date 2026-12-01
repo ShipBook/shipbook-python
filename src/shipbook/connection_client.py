@@ -1,3 +1,4 @@
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -65,7 +66,10 @@ class ConnectionClient:
                     text=raw,
                 )
         except urllib.error.HTTPError as e:
-            raw = e.read().decode("utf-8", errors="replace")
+            try:
+                raw = e.read().decode("utf-8", errors="replace")
+            except (OSError, http.client.HTTPException):
+                raw = ""
             data = self._parse(raw)
             # As in the other SDKs, only an expired token is refreshed, and once per request.
             expired = e.code == 401 and isinstance(data, dict) and data.get("name") == TOKEN_EXPIRED
@@ -80,8 +84,11 @@ class ConnectionClient:
                 text=raw,
                 retry_after=int(retry_after) if retry_after.isdigit() else None,
             )
-        except urllib.error.URLError as e:
-            return Response(ok=False, status=0, reason=str(e.reason), text=str(e.reason))
+        # urlopen puts only the errors of sending in URLError; reading the answer raises its own.
+        except (OSError, http.client.HTTPException) as e:
+            cause = e.reason if isinstance(e, urllib.error.URLError) else e
+            reason = str(cause) or type(e).__name__
+            return Response(ok=False, status=0, reason=reason, text=reason)
 
     @staticmethod
     def _parse(raw: str) -> Optional[Any]:
