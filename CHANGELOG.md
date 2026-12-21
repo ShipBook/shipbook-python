@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Fields you pass with `extra=`, as in `log.info("Order received", extra={"order_id": 1042})`, now reach Shipbook. They are written after the message as JSON, the way the JavaScript SDK does it. Before, they were dropped. A value JSON can't hold, such as a date, is written as text.
+
 ## [0.3.1]
 
 ### Fixed

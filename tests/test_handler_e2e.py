@@ -50,6 +50,21 @@ def test_exception_logging_ships_exception(active_runtime, connection):
     assert entry["exception"]["reason"] == "kaboom"
 
 
+def test_extra_fields_reach_shipbook_in_the_message(active_runtime, connection):
+    from datetime import date
+
+    log = logging.getLogger("e2e.extra")
+    handler = _attach(log)
+    try:
+        log.info("Order received", extra={"order_id": 1042, "due": date(2026, 12, 24)})
+    finally:
+        log.removeHandler(handler)
+
+    active_runtime.uploader.flush()
+    entry = connection.ingested_sessions()[0]["logs"][0]
+    assert entry["message"] == 'Order received {\n  "order_id": 1042,\n  "due": "2026-12-24"\n}'
+
+
 def test_config_gate_drops_below_threshold(active_runtime, connection):
     from shipbook.config import Config
 
