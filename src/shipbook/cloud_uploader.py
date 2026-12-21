@@ -263,7 +263,12 @@ class CloudUploader:
             if not sessions:
                 return
 
-            resp = self._connection.request("sessions/ingest", {"sessions": sessions}, "POST")
+            try:
+                resp = self._connection.request("sessions/ingest", {"sessions": sessions}, "POST")
+            # Not the network (that's a Response): it would fail again, and raising ends the worker.
+            except Exception:
+                inner_log.exception("upload failed, %d sessions dropped", len(sessions))
+                return
             if resp.ok:
                 self._failures = 0
                 logs = sum(len(session["logs"]) for session in sessions)

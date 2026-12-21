@@ -87,12 +87,13 @@ class _Runtime:
                 inner_log.warning("auth failed - logs queue until it succeeds")
                 return
             self._on_login(config_dict)
-            self._schedule_config_refresh(self._refresh_interval)
         finally:
             self.login_done.set()
 
     def _on_login(self, config_dict: dict) -> None:
         self._apply_config(config_dict)
+        # Also after a first login that failed and later succeeded on the retry timer.
+        self._schedule_config_refresh(self._refresh_interval)
         # What was queued before the token arrived goes up now.
         self.uploader.request_send()
 
