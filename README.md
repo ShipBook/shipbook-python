@@ -44,6 +44,17 @@ What your app prints stays as it is. Python prints warnings and errors by itself
 
 To point the SDK at another Shipbook API (for example a staging environment), call `shipbook.set_connection_url(url)` before `start()`.
 
+## Extra fields
+
+Fields you pass with `extra=` are sent with the message, written after it as JSON, the same way the JavaScript SDK sends `log.info('msg', fields)`:
+
+```python
+log.info("Order received", extra={"order_id": 1042, "items": 3})
+# Shipbook shows: Order received {"order_id": 1042, "items": 3}  (indented, on several lines)
+```
+
+A value JSON can't hold, such as a `datetime`, is written as its `str()`. A message without `extra=` is sent as it is. The fields Django and uvicorn add to their own logs (`request`, `status_code`, `sql`, `color_message` and the like) are left out.
+
 ## Attaching to a specific logger
 
 By default the handler is attached to the root logger. To scope it yourself:

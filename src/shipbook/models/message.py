@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import traceback
@@ -12,6 +13,20 @@ from .frames import to_frames
 
 _LOGGING_DIR = os.path.dirname(logging.__file__)
 _SDK_DIR = os.path.dirname(os.path.dirname(__file__))
+
+# What logging, a Formatter and the SDK put on a record; whatever else is on it came from extra=.
+_RECORD_ATTRS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", None, None))) | {
+    "message",
+    "asctime",
+    "shipbook_stack",
+}
+# Frameworks' own extra= on their loggers: Django's request and SQL logs, uvicorn's colors.
+_FRAMEWORK_EXTRAS = {
+    "django": frozenset(
+        {"request", "status_code", "server_time", "duration", "sql", "params", "alias"}
+    ),
+    "uvicorn": frozenset({"color_message"}),
+}
 
 
 def current_stack() -> list[dict[str, Any]]:
@@ -42,9 +57,23 @@ class Message:
     def from_record(
         cls, record: logging.LogRecord, severity: Severity, include_stack: bool
     ) -> "Message":
+        framework_extras = _FRAMEWORK_EXTRAS.get(record.name.split(".")[0], frozenset())
+        fields = {
+            key: value
+            for key, value in vars(record).items()
+            if key not in _RECORD_ATTRS and key not in framework_extras
+        }
+        message = record.getMessage()
+        if fields:
+            # What the JS SDK makes of log.i('msg', fields): the message, a space, the JSON.
+            try:
+                message += " " + json.dumps(fields, indent=2, ensure_ascii=False, default=str)
+            except (TypeError, ValueError):  # a value that holds itself, or a key JSON can't take
+                message += f" {fields}"
+
         msg = cls(
             severity=severity,
-            message=record.getMessage(),
+            message=message,
             tag=record.name,
             function=record.funcName or "",
             file_name=record.pathname or "",

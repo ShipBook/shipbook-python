@@ -127,3 +127,53 @@ def test_include_stack_trims_sdk_and_logging_frames():
     for frame in d["stackTrace"]:
         assert "/shipbook/" not in frame["fileName"]
         assert "/logging/" not in frame["fileName"]
+
+
+def _with_extra(rec: logging.LogRecord, **extra) -> logging.LogRecord:
+    rec.__dict__.update(extra)  # what Logger.makeRecord does with extra=
+    return rec
+
+
+def test_extra_fields_follow_the_message_as_json_like_the_js_sdk():
+    rec = _with_extra(_record(msg="Order received", args=()), order_id=1042, paid=True, note="ünï")
+    message = Message.from_record(rec, Severity.Info, include_stack=False).message
+    assert message == 'Order received {\n  "order_id": 1042,\n  "paid": true,\n  "note": "ünï"\n}'
+
+
+def test_a_record_without_extra_fields_keeps_its_message():
+    rec = _record()
+    logging.Formatter("%(asctime)s %(message)s").format(rec)  # sets message and asctime
+    rec.shipbook_stack = []  # set by the handler on records it holds
+    assert Message.from_record(rec, Severity.Info, include_stack=False).message == "hello world"
+
+
+def test_a_value_json_cannot_encode_is_written_as_text():
+    from datetime import datetime, timezone
+
+    at = datetime(2026, 12, 21, 9, 30, tzinfo=timezone.utc)
+    rec = _with_extra(_record(msg="Shipped", args=()), at=at)
+    message = Message.from_record(rec, Severity.Info, include_stack=False).message
+    assert message == 'Shipped {\n  "at": "2026-12-21 09:30:00+00:00"\n}'
+
+
+def test_fields_json_cannot_write_at_all_still_make_a_message():
+    loop: dict = {}
+    loop["self"] = loop
+    rec = _with_extra(_record(msg="Odd", args=()), loop=loop, by_pair={(1, 2): "x"})
+    message = Message.from_record(rec, Severity.Info, include_stack=False).message
+    assert message.startswith("Odd {'loop': {'self': {...}}")
+    assert "(1, 2): 'x'" in message
+
+
+def test_frameworks_own_extra_fields_are_left_out():
+    django = _record(name="django.request", msg="Not Found: /x", args=())
+    django = _with_extra(django, status_code=404, request=object())
+    assert Message.from_record(django, Severity.Warning, False).message == "Not Found: /x"
+    uvicorn = _with_extra(_record(name="uvicorn.error", msg="Started", args=()), color_message="x")
+    assert Message.from_record(uvicorn, Severity.Info, False).message == "Started"
+
+
+def test_an_apps_field_named_like_a_framework_one_is_kept():
+    rec = _with_extra(_record(msg="Paid", args=()), status_code=200)
+    message = Message.from_record(rec, Severity.Info, include_stack=False).message
+    assert message == 'Paid {\n  "status_code": 200\n}'
